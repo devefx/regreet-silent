@@ -54,6 +54,16 @@ pub struct SysUtil {
 
 impl SysUtil {
     pub async fn new(config: &Config) -> Result<Self, Box<dyn Error>> {
+        match Self::from_accounts_service(config).await {
+            Ok(sys) => Ok(sys),
+            Err(err) => {
+                warn!("AccountsService unavailable ({err}); falling back to /etc/passwd");
+                Self::from_passwd(config).await
+            }
+        }
+    }
+
+    async fn from_accounts_service(config: &Config) -> Result<Self, Box<dyn Error>> {
         let dbus_system_conn = Connection::system().await?;
         let accounts_proxy = AccountsServiceProxy::new(&dbus_system_conn).await?;
 
@@ -88,6 +98,37 @@ impl SysUtil {
             let shell = user_proxy.shell().await?;
 
             shells.insert(user_name, shell);
+        }
+
+        Ok(Self {
+            users: usernames,
+            shells,
+            sessions: Self::init_sessions(config).await?,
+        })
+    }
+
+    /// Fallback when AccountsService is not running: read regular users from /etc/passwd.
+    async fn from_passwd(config: &Config) -> Result<Self, Box<dyn Error>> {
+        let mut usernames = HashMap::new();
+        let mut shells = HashMap::new();
+
+        if let Ok(passwd) = std::fs::read_to_string("/etc/passwd") {
+            for line in passwd.lines() {
+                let fields: Vec<&str> = line.split(':').collect();
+                if fields.len() < 7 {
+                    continue;
+                }
+                let user_name = fields[0];
+                let uid: u32 = fields[2].parse().unwrap_or(0);
+                let gecos = fields[4].split(',').next().unwrap_or("").trim();
+                let shell = fields[6];
+                if uid < 1000 || shell.ends_with("nologin") || shell.ends_with("false") {
+                    continue;
+                }
+                let real_name = if gecos.is_empty() { user_name } else { gecos };
+                usernames.insert(real_name.to_string(), user_name.to_string());
+                shells.insert(user_name.to_string(), shell.to_string());
+            }
         }
 
         Ok(Self {

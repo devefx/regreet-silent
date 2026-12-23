@@ -9,6 +9,8 @@ use gettextrs::gettext;
 use gtk::prelude::*;
 use relm4::{RelmWidgetExt, WidgetTemplate, gtk};
 
+use super::component::BlurBackground;
+
 /// Button that ends the greeter (eg. Reboot)
 #[relm4::widget_template(pub)]
 impl WidgetTemplate for EndButton {
@@ -38,188 +40,321 @@ impl WidgetTemplate for Ui {
         gtk::Overlay {
             /// Background image/video
             #[name = "background"]
-            gtk::Picture,
+            gtk::Picture {
+                add_css_class: "background-picture",
+                set_hexpand: true,
+                set_vexpand: true,
+            },
 
-            /// Main login box
-            add_overlay = &gtk::Frame {
-                set_halign: gtk::Align::Center,
-                set_valign: gtk::Align::Center,
-                add_css_class: "background",
+            /// Blurred background that fades out over 400ms on unlock.
+            #[name = "blur_layer"]
+            add_overlay = &BlurBackground {
+                add_css_class: "background-blur",
+                set_hexpand: true,
+                set_vexpand: true,
+                set_can_target: false,
+            },
 
-                gtk::Grid {
-                    set_column_spacing: 15,
-                    set_margin_bottom: 15,
-                    set_margin_end: 15,
-                    set_margin_start: 15,
-                    set_margin_top: 15,
-                    set_row_spacing: 15,
-                    set_width_request: 500,
+            /// SilentSDDM-style lock screen (big clock + date + "Press any key")
+            #[name = "lock_revealer"]
+            add_overlay = &gtk::Revealer {
+                set_transition_type: gtk::RevealerTransitionType::Crossfade,
+                set_transition_duration: 150,
+                set_reveal_child: true,
+                set_hexpand: true,
+                set_vexpand: true,
 
-                    /// Widget to display messages to the user
+                #[name = "lock_screen"]
+                gtk::Box {
+                add_css_class: "lock-screen",
+                set_orientation: gtk::Orientation::Vertical,
+                set_halign: gtk::Align::Fill,
+                set_valign: gtk::Align::Fill,
+                set_hexpand: true,
+                set_vexpand: true,
+
+                #[name = "clock_frame"]
+                gtk::Frame {
+                    add_css_class: "background",
+                    add_css_class: "widget-clock",
+                    set_halign: gtk::Align::Center,
+                    set_valign: gtk::Align::Start,
+                    set_margin_top: 144,
+                    inline_css: "
+                        border: none;
+                        background: transparent;
+                    ",
+                },
+
+                #[name = "date_label"]
+                gtk::Label {
+                    add_css_class: "date-label",
+                    set_halign: gtk::Align::Center,
+                    set_margin_top: 4,
+                },
+
+                gtk::Box {
+                    set_vexpand: true,
+                },
+
+                #[name = "press_key_label"]
+                gtk::Label {
+                    add_css_class: "press-key-label",
+                    set_label: "Press any key",
+                    set_halign: gtk::Align::Center,
+                    set_valign: gtk::Align::End,
+                    set_margin_bottom: 144,
+                },
+                },
+                },
+
+            /// SilentSDDM-style login screen
+            #[name = "login_revealer"]
+            add_overlay = &gtk::Revealer {
+                set_transition_type: gtk::RevealerTransitionType::Crossfade,
+                set_transition_duration: 150,
+                set_reveal_child: false,
+                set_hexpand: true,
+                set_vexpand: true,
+
+                #[name = "login_layer"]
+                gtk::Overlay {
+                add_css_class: "login-layer",
+                set_hexpand: true,
+                set_vexpand: true,
+
+                #[name = "login_container"]
+                gtk::Box {
+                    add_css_class: "login-container",
+                    set_orientation: gtk::Orientation::Vertical,
+                    set_halign: gtk::Align::Center,
+                    set_valign: gtk::Align::Center,
+                    set_spacing: 10,
+
+                    /// Horizontal user selector (current avatar + other users when expanded).
+                    #[name = "user_selector"]
+                    gtk::Fixed {
+                        add_css_class: "user-selector",
+                        set_width_request: 600,
+                        set_height_request: 120,
+                        set_halign: gtk::Align::Center,
+                        set_valign: gtk::Align::Center,
+                    },
+
+                    #[name = "usernames_box"]
+                    gtk::ComboBoxText {
+                        add_css_class: "username-box",
+                        set_halign: gtk::Align::Center,
+                    },
+
+                    gtk::Box {
+                        add_css_class: "password-row",
+                        set_orientation: gtk::Orientation::Horizontal,
+                        set_halign: gtk::Align::Center,
+                        set_spacing: 5,
+
+                        #[name = "secret_entry"]
+                        gtk::PasswordEntry {
+                            add_css_class: "password-entry",
+                            set_show_peek_icon: false,
+                            set_placeholder_text: Some("Password"),
+                            set_width_request: 200,
+                            set_height_request: 36,
+                        },
+
+                        #[name = "visible_entry"]
+                        gtk::Entry {
+                            add_css_class: "password-entry",
+                            set_visible: false,
+                            set_placeholder_text: Some("Password"),
+                            set_width_request: 200,
+                            set_height_request: 36,
+                        },
+
+                        #[name = "login_button"]
+                        gtk::Button {
+                            add_css_class: "login-button",
+                            set_label: "→",
+                            set_tooltip_text: Some("Login"),
+                        },
+                    },
+
+                    #[name = "input_label"]
+                    gtk::Label {
+                        add_css_class: "input-label",
+                        set_visible: false,
+                    },
+
                     #[name = "message_label"]
-                    attach[0, 0, 3, 1] = &gtk::Label {
-                        set_margin_bottom: 15,
+                    gtk::Label {
+                        add_css_class: "message",
+                        set_visible: false,
+                    },
 
-                        // Format all messages in boldface.
-                        #[wrap(Some)]
-                        set_attributes = &gtk::pango::AttrList {
-                            insert: {
-                                let mut font_desc = gtk::pango::FontDescription::new();
-                                font_desc.set_weight(gtk::pango::Weight::Bold);
-                                gtk::pango::AttrFontDesc::new(&font_desc)
+                    /// Fixed-height slot so error messages never shift the login area.
+                    gtk::Box {
+                        add_css_class: "notif-slot",
+                        set_orientation: gtk::Orientation::Vertical,
+                        set_height_request: 22,
+
+                        #[name = "notif_info"]
+                        gtk::Revealer {
+                            add_css_class: "notif",
+                            set_transition_type: gtk::RevealerTransitionType::Crossfade,
+                            set_transition_duration: 150,
+                            set_reveal_child: false,
+
+                            #[name = "notif_label"]
+                            gtk::Label {
+                                add_css_class: "notif-label",
+                                set_halign: gtk::Align::Center,
+                                set_valign: gtk::Align::Center,
                             },
                         },
                     },
 
-                    #[template]
-                    attach[0, 1, 1, 1] = &EntryLabel {
-                        set_label: &gettext("User:"),
-                        set_height_request: 45,
-                    },
+                    /// Hidden legacy controls kept for model bindings
+                    #[name = "hidden_controls"]
+                    gtk::Box {
+                        set_visible: false,
+                        set_halign: gtk::Align::Center,
+                        set_spacing: 4,
 
-                    /// Label for the sessions widget
-                    #[name = "session_label"]
-                    #[template]
-                    attach[0, 2, 1, 1] = &EntryLabel {
-                        set_label: &gettext("Session:"),
-                        set_height_request: 45,
-                    },
-
-                    /// Widget containing the usernames
-                    #[name = "usernames_box"]
-                    attach[1, 1, 1, 1] = &gtk::ComboBoxText { set_hexpand: true },
-
-                    /// Widget where the user enters the username
-                    #[name = "username_entry"]
-                    attach[1, 1, 1, 1] = &gtk::Entry { set_hexpand: true },
-
-                    /// Widget containing the sessions
-                    #[name = "sessions_box"]
-                    attach[1, 2, 1, 1] = &gtk::ComboBoxText,
-
-                    /// Widget where the user enters the session
-                    #[name = "session_entry"]
-                    attach[1, 2, 1, 1] = &gtk::Entry,
-
-                    /// Label for the password widget
-                    #[name = "input_label"]
-                    #[template]
-                    attach[0, 2, 1, 1] = &EntryLabel {
-                        set_height_request: 45,
-                    },
-
-                    /// Widget where the user enters a secret
-                    #[name = "secret_entry"]
-                    attach[1, 2, 1, 1] = &gtk::PasswordEntry { set_show_peek_icon: true },
-
-                    /// Widget where the user enters something visible
-                    #[name = "visible_entry"]
-                    attach[1, 2, 1, 1] = &gtk::Entry,
-
-                    /// Button to toggle manual user entry
-                    #[name = "user_toggle"]
-                    attach[2, 1, 1, 1] = &gtk::ToggleButton {
-                        set_icon_name: "document-edit-symbolic",
-                        set_tooltip_text: Some(&gettext("Manually enter username")),
-                    },
-
-                    /// Button to toggle manual session entry
-                    #[name = "sess_toggle"]
-                    attach[2, 2, 1, 1] = &gtk::ToggleButton {
-                        set_icon_name: "document-edit-symbolic",
-                        set_tooltip_text: Some(&gettext("Manually enter session command")),
-                    },
-
-                    /// Collection of action buttons (eg. Login)
-                    attach[1, 3, 2, 1] = &gtk::Box {
-                        set_halign: gtk::Align::End,
-                        set_spacing: 15,
-
-                        /// Button to cancel password entry
+                        #[name = "session_label"]
+                        gtk::Label {
+                            set_label: "Session:",
+                        },
+                        #[name = "sessions_box"]
+                        gtk::ComboBoxText {},
+                        #[name = "username_entry"]
+                        gtk::Entry {},
+                        #[name = "session_entry"]
+                        gtk::Entry {},
+                        #[name = "user_toggle"]
+                        gtk::ToggleButton {},
+                        #[name = "sess_toggle"]
+                        gtk::ToggleButton {},
                         #[name = "cancel_button"]
                         gtk::Button {
-                            set_focusable: true,
-                            set_label: &gettext("Cancel"),
-                        },
-
-                        /// Button to enter the password and login
-                        #[name = "login_button"]
-                        gtk::Button {
-                            set_focusable: true,
-                            set_label: &gettext("Login"),
-                            set_receives_default: true,
-                            add_css_class: "suggested-action",
+                            set_label: "Cancel",
                         },
                     },
                 },
-            },
 
-            /// Clock widget
-            #[name = "clock_frame"]
-            add_overlay = &gtk::Frame {
-                set_halign: gtk::Align::Center,
-                set_valign: gtk::Align::Start,
+                /// Bottom-left session selector (SilentSDDM default layout)
+                add_overlay = &gtk::Box {
+                    add_css_class: "session-area",
+                    set_orientation: gtk::Orientation::Horizontal,
+                    set_halign: gtk::Align::Start,
+                    set_valign: gtk::Align::End,
+                    set_margin_start: 50,
+                    set_margin_bottom: 50,
 
-                add_css_class: "background",
-                add_css_class: "widget-clock",
-
-                // Make it fit cleanly onto the top edge of the screen.
-                inline_css: "
-                    border-top-right-radius: 0px;
-                    border-top-left-radius: 0px;
-                    border-top-width: 0px;
-                ",
-            },
-
-            /// Collection of widgets appearing at the bottom
-            add_overlay = &gtk::Box {
-                set_orientation: gtk::Orientation::Vertical,
-                set_halign: gtk::Align::Center,
-                set_valign: gtk::Align::End,
-                set_margin_bottom: 15,
-                set_spacing: 15,
-
-                gtk::Frame {
-                    inline_css: "
-                        border: none;
-                    ",
-
-                    /// Notification bar for messages
-                    #[name = "notif_info"]
-                    gtk::InfoBar {
-                        // During init, the info bar closing animation is shown. To hide that, make
-                        // it invisible. Later, the code will permanently make it visible, so that
-                        // `InfoBar::set_revealed` will work properly with animations.
-                        set_visible: false,
-                        set_message_type: gtk::MessageType::Info,
-
-                        /// The actual notification message
-                        #[name = "notif_label"]
-                        gtk::Label {
-                            set_halign: gtk::Align::Center,
-                            set_margin_top: 10,
-                            set_margin_bottom: 10,
-                            set_margin_start: 10,
-                            set_margin_end: 10,
-                        },
-                    }
+                    #[name = "session_button"]
+                    gtk::Button {
+                        add_css_class: "session-box",
+                        set_has_frame: false,
+                        set_tooltip_text: Some("Change session"),
+                        set_valign: gtk::Align::Center,
+                    },
                 },
 
-                /// Collection of buttons that close the greeter (eg. Reboot)
-                gtk::Box {
-                    set_halign: gtk::Align::Center,
-                    set_homogeneous: true,
-                    set_spacing: 15,
+                /// Click-catcher behind the session panel; closes it on outside click.
+                #[name = "session_backdrop"]
+                add_overlay = &gtk::Box {
+                    add_css_class: "session-backdrop",
+                    set_hexpand: true,
+                    set_vexpand: true,
+                    set_visible: false,
+                },
 
-                    /// Button to reboot
+                /// Session popup panel shown above the bottom-left button.
+                #[name = "session_menu"]
+                add_overlay = &gtk::Box {
+                    add_css_class: "session-menu",
+                    set_width_request: 200,
+                    set_orientation: gtk::Orientation::Vertical,
+                    set_halign: gtk::Align::Start,
+                    set_valign: gtk::Align::End,
+                    set_margin_start: 50,
+                    set_margin_bottom: 85,
+                    set_visible: false,
+                },
+
+                /// Bottom-right menu: language/keyboard icons + power buttons
+                add_overlay = &gtk::Box {
+                    add_css_class: "menu-area",
+                    set_orientation: gtk::Orientation::Horizontal,
+                    set_halign: gtk::Align::End,
+                    set_valign: gtk::Align::End,
+                    set_spacing: 10,
+                    set_margin_end: 50,
+                    set_margin_bottom: 50,
+
+                    #[name = "language_button"]
+                    gtk::Button {
+                        add_css_class: "icon-button",
+                        add_css_class: "icon-language",
+                        set_tooltip_text: Some("Change keyboard layout"),
+                    },
+
+                    #[name = "keyboard_button"]
+                    gtk::Button {
+                        add_css_class: "icon-button",
+                        add_css_class: "icon-keyboard",
+                        set_tooltip_text: Some("Toggle virtual keyboard"),
+                    },
+
                     #[name = "reboot_button"]
-                    #[template]
-                    EndButton { set_label: &gettext("Reboot") },
+                    gtk::Button {
+                        add_css_class: "power-button",
+                        add_css_class: "reboot",
+                        set_label: "Reboot",
+                        set_tooltip_text: Some("Reboot"),
+                    },
 
-                    /// Button to power-off
                     #[name = "poweroff_button"]
-                    #[template]
-                    EndButton { set_label: &gettext("Power Off") },
+                    gtk::Button {
+                        add_css_class: "power-button",
+                        add_css_class: "poweroff",
+                        set_label: "Power Off",
+                        set_tooltip_text: Some("Power Off"),
+                    },
+                },
+
+                /// On-screen virtual keyboard (toggled by the keyboard button).
+                #[name = "keyboard_panel"]
+                add_overlay = &gtk::Box {
+                    add_css_class: "keyboard-panel",
+                    set_width_request: 600,
+                    set_orientation: gtk::Orientation::Vertical,
+                    set_halign: gtk::Align::Center,
+                    set_valign: gtk::Align::End,
+                    set_margin_bottom: 90,
+                    set_visible: false,
+                },
+
+                /// Click-catcher behind the layout panel.
+                #[name = "layout_backdrop"]
+                add_overlay = &gtk::Box {
+                    add_css_class: "layout-backdrop",
+                    set_hexpand: true,
+                    set_vexpand: true,
+                    set_visible: false,
+                },
+
+                /// Keyboard layout popup panel above the language button.
+                #[name = "layout_menu"]
+                add_overlay = &gtk::Box {
+                    add_css_class: "layout-menu",
+                    set_width_request: 180,
+                    set_orientation: gtk::Orientation::Vertical,
+                    set_halign: gtk::Align::End,
+                    set_valign: gtk::Align::End,
+                    set_margin_end: 95,
+                    set_margin_bottom: 85,
+                    set_visible: false,
+                },
                 },
             },
         }
